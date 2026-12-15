@@ -65,6 +65,18 @@ wire_api = "responses"
 
 配置里勾选 vision/toolCalling 只代表客户端能力声明；图片识别、工具调用是否真正可用取决于上游模型的实际支持，未经端到端测试前请勿视为已验证。
 
+### ZCode：PDF 等文档附件以 `file` 内容部件发送，OpenCode Go 不接受（2026-12-15 实测）
+
+ZCode（内置 `opencode-go-chat` 直连通道）附加 PDF 等文档时，会序列化为 `{"type":"file","file":{"filename":"…","file_data":"data:application/pdf;base64,…"}}`。OpenCode Go 的 chat 接口（如 deepseek-v4.1-flash）**不支持 `file` 内容部件**，返回 400：
+
+```
+Upstream request failed: [invalid_request_error] .messages[N]: file content parts are not supported here; send the image as an image_url part
+```
+
+（与 2026-10-28 的"file 缺 file_id/file_data"属同类客户端附件问题，只是这次 `file` 数据完整、被上游按"不支持 file 部件"拒绝。）
+
+**影响**：故障消息留在会话历史里，该会话后续每轮重发都失败 → 需**新建会话**。**规避**：把文档转成文本，或把页面作为图片发送（`image_url` 部件可正常通过）。属 ZCode 客户端与上游能力不匹配，与桥接、配额无关。
+
 ### ZCode：文件附件可能因 `file` 部件缺字段被上游拒绝（2026-10-28 实测）
 
 ZCode（内置 `opencode-go-chat` 直连通道）在会话中附加文件后，可能把附件序列化为不完整的 `file` 部件（只有 `type`/`file`，缺 `file_id` 或 `file_data`），上游直接 400：
